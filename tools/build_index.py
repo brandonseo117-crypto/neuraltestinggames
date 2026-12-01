@@ -7,12 +7,17 @@ Reads gamedata/ and writes:
 Each response array is sorted ascending, and imageNNNN.jpg is the image at that
 rank, so the last files are a neuron's favourite images.
 
+A trimmed copy of gamedata/ also works: if a neuron folder holds only some of
+its images (e.g. image0000-0005 and image0693-0701, as made by
+tools/make_sample_gamedata.py), each image is matched to its response by the
+number in its file name, and the full response array is still used for averages.
+
 Neurons are skipped when:
-  - their image count differs from their response count (we can't tell which
-    images the responses belong to);
+  - they have more images than responses (we can't tell which images the
+    responses belong to);
   - they are V4 or IT and their favourite images are mostly stripes/gratings.
-    The game tells players that stripes mean "Lines" (V1), so a stripe-loving
-    V4 ("Patterns") or IT ("Things") neuron would contradict the instructions.
+    The game tells players that stripes mean "Edges" (V1), so a stripe-loving
+    V4 ("Shapes") or IT ("Objects") neuron would contradict the instructions.
     Stripe-loving V1 neurons are kept, because they match the instructions;
   - their favourite images are nearly blank (a single flat color), which gives
     the player nothing to look at.
@@ -30,6 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "gamedata"
 TOP_K = 9      # favourite images shown each round
 BOTTOM_K = 6   # least-favourite images, shown as a hint / in the reveal
+LADDER_K = 25  # images evenly spaced across the full response range (Snake game)
 
 # Stripe filter thresholds on the median stripe score of a neuron's top images.
 # Chosen by eye from contact sheets: above these, favourites are clearly
@@ -75,13 +81,20 @@ def main():
             skipped.append((nid, "no image folder"))
             continue
         files = sorted(p.name for p in img_dir.glob("*.jpg"))
-        if len(files) != len(r):
+        if len(files) > len(r):
             skipped.append((nid, f"{len(files)} images vs {len(r)} responses"))
+            continue
+        # imageNNNN.jpg is the image with response r[NNNN]; this also works
+        # when only some of the images are present.
+        index = {f: int(re.search(r"(\d+)", f).group(1)) for f in files}
+        if len(files) < len(r) and max(index.values()) >= len(r):
+            skipped.append((nid, "image numbers don't match responses"))
             continue
         if not np.all(np.diff(r) >= 0):
             skipped.append((nid, "responses not sorted"))
             continue
         top = files[-TOP_K:][::-1]  # strongest first
+        bottom = files[:BOTTOM_K]   # weakest first
         scores, stds = zip(*(stripe_score(img_dir / f) for f in top))
         stripes, flatness = float(np.median(scores)), float(np.median(stds))
         if region in STRIPE_LIMIT and stripes > STRIPE_LIMIT[region]:
@@ -94,7 +107,11 @@ def main():
         rel = img_dir.relative_to(ROOT).as_posix()
         num = int(re.search(r"(\d+)$", nid).group(1))  # IT_4 -> 4, V4_201025_neuron77 -> 77
         session = re.search(r"_(\d{6})_neuron", nid)
-        top_resp = r[-TOP_K:][::-1]
+        top_resp = r[[index[f] for f in top]]
+        # "Ladder": images at evenly spaced ranks from weakest to strongest, with
+        # their responses, so the Snake game can compare any two of them.
+        picks = sorted({int(round(i)) for i in np.linspace(0, len(files) - 1, min(LADDER_K, len(files)))})
+        ladder = [{"f": files[i], "r": round(float(r[index[files[i]]]), 3)} for i in picks]
         neurons.append({
             "id": nid,
             "region": region,
@@ -103,12 +120,13 @@ def main():
             "dir": rel,
             "n": len(r),
             "top": top,
-            "bottom": files[:BOTTOM_K],         # weakest first
+            "bottom": bottom,
             "top_resp": [round(float(x), 3) for x in top_resp],      # matches "top"
-            "bottom_resp": [round(float(x), 3) for x in r[:BOTTOM_K]],  # matches "bottom"
+            "bottom_resp": [round(float(r[index[f]]), 3) for f in bottom],  # matches "bottom"
             "mean_top": round(float(top_resp.mean()), 3),
             "mean_all": round(float(r.mean()), 3),
             "stripe_score": round(stripes, 3),
+            "ladder": ladder,                   # weakest -> strongest
         })
 
     (ROOT / "neurons.json").write_text(json.dumps(neurons, indent=1))

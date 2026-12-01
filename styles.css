@@ -194,3 +194,5 @@ button:focus-visible { outline: 4px solid #f0a500; outline-offset: 3px; }
   width: 100%;
 }
 .stats b { color: var(--text); }
+
+.switch-game { color: var(--muted); font-size: 0.9rem; }

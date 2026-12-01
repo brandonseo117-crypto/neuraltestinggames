@@ -1,0 +1,86 @@
+"""Copy a small subset of gamedata/ (same folder layout) for sharing or demos.
+
+For a sample of neurons (same number from V1, V4 and IT, always including the
+warm-up example neurons from game.js), this copies:
+  - the neuron's full response file (.npy, all ~702 values: the tuning curve)
+  - only the images the games show, with their original file names:
+    the 9 strongest and 6 weakest (Who Fired?) plus ~25 spread across the
+    whole response range (Brain Snake)
+
+The result is a drop-in gamedata/ folder: put it in the project root and run
+    python tools/build_index.py
+and the game works as usual, just with fewer neurons.
+
+Run from the project root (after tools/build_index.py has made neurons.json):
+    python tools/make_sample_gamedata.py --out <folder>          # 20 per region
+    python tools/make_sample_gamedata.py --out <folder> --per-region 10
+The subset is written to <folder>/gamedata.
+"""
+import argparse
+import json
+import random
+import re
+import shutil
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+REGIONS = ["V1", "V4", "IT"]
+
+
+def warmup_example_ids():
+    """Neuron ids in the EXAMPLES block of game.js (the warm-up neurons)."""
+    src = (ROOT / "game.js").read_text(encoding="utf-8")
+    block = re.search(r"const EXAMPLES = \{(.*?)\n  \};", src, re.S)
+    return set(re.findall(r'"((?:V1|V4|IT)_\w+)"', block.group(1))) if block else set()
+
+
+def response_path(n):
+    """Original .npy path for a neuron in neurons.json."""
+    if n["region"] == "V4":
+        return Path("gamedata/V4Responses") / f"responses_{n['session']}_neuron{n['num']}.npy"
+    return Path(f"gamedata/{n['region']}responses/tuning_curve_responses/responses_neuron{n['num']}.npy")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True, help="folder to write gamedata/ into")
+    ap.add_argument("--per-region", type=int, default=20)
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args()
+
+    out = Path(args.out).resolve()
+    if out == ROOT:
+        raise SystemExit("--out must not be the project root (it would overwrite the real gamedata/)")
+    dest_root = out / "gamedata"
+    if dest_root.exists():
+        shutil.rmtree(dest_root)
+
+    neurons = json.loads((ROOT / "neurons.json").read_text())
+    examples = warmup_example_ids()
+    rng = random.Random(args.seed)
+    chosen = []
+    for region in REGIONS:
+        pool = [n for n in neurons if n["region"] == region]
+        must = [n for n in pool if n["id"] in examples]
+        rest = [n for n in pool if n["id"] not in examples]
+        chosen += must + rng.sample(rest, max(0, min(len(rest), args.per_region - len(must))))
+
+    n_images = 0
+    for n in chosen:
+        resp = response_path(n)
+        (out / resp).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / resp, out / resp)
+        img_dir = out / n["dir"]
+        img_dir.mkdir(parents=True, exist_ok=True)
+        files = set(n["top"]) | set(n["bottom"]) | {step["f"] for step in n.get("ladder", [])}
+        for f in sorted(files):
+            shutil.copy2(ROOT / n["dir"] / f, img_dir / f)
+            n_images += 1
+
+    size = sum(p.stat().st_size for p in dest_root.rglob("*") if p.is_file())
+    counts = {r: sum(n["region"] == r for n in chosen) for r in REGIONS}
+    print(f"{dest_root}: {len(chosen)} neurons {counts}, {n_images} images, {size / 1e6:.1f} MB")
+
+
+if __name__ == "__main__":
+    main()

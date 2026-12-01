@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brain Snake</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="snake.css">
+</head>
+<body class="snake-page">
+  <main id="app">
+
+    <!-- START -->
+    <section id="screen-start" class="screen">
+      <h1>Brain Snake</h1>
+      <p class="lead">A brain cell looked at many pictures.<br>Some made it fire a lot, some only a little.</p>
+      <p class="lead">You'll see one picture to compare with, and two to choose from.<br>
+        Pick the one that made the cell fire <b>more</b>, or <b>less</b>, than the first.</p>
+      <p class="lead">Each right answer makes your snake grow.</p>
+      <p class="lead small">There is no timer. Take as long as you like.</p>
+
+      <p class="question">Choose a brain area:</p>
+      <div class="modes">
+        <button class="mode edges" data-region="V1"><b>Edges</b><span>V1</span></button>
+        <button class="mode shapes" data-region="V4"><b>Shapes</b><span>V4</span></button>
+        <button class="mode objects" data-region="IT"><b>Objects</b><span>IT</span></button>
+      </div>
+      <a class="switch-game" href="index.html">Play Who Fired? instead</a>
+    </section>
+
+    <!-- MEET YOUR BRAIN CELL: the whole game uses this one neuron -->
+    <section id="screen-meet" class="screen" hidden>
+      <h2 id="meet-name" class="group-name"></h2>
+      <p id="meet-cell" class="lead"></p>
+      <p class="lead">You'll play the whole game with this one brain cell.<br>These are the pictures it liked most:</p>
+      <div class="stage">
+        <div id="meet-grid" class="grid"></div>
+      </div>
+      <button id="btn-play" class="primary">Start</button>
+      <button id="btn-other-cell" class="secondary">Pick a different cell</button>
+    </section>
+
+    <!-- PLAY + END share the snake board -->
+    <section id="screen-play" class="screen" hidden>
+      <div class="snake-layout">
+
+        <div class="panel">
+          <!-- one round -->
+          <div id="round">
+            <div class="progress">
+              <span id="cell-label" class="cell-label"></span>
+              <span id="progress-text">Round 1 of 15</span>
+            </div>
+
+            <p class="question" id="question"></p>
+
+            <figure class="baseline">
+              <img id="baseline-img" alt="">
+              <figcaption>Compare with this picture <span id="baseline-val" class="val"></span></figcaption>
+            </figure>
+
+            <div class="options">
+              <button class="option" id="opt-0"><img alt=""><span class="val"></span></button>
+              <button class="option" id="opt-1"><img alt=""><span class="val"></span></button>
+            </div>
+
+            <div id="feedback" class="feedback" hidden>
+              <p id="fb-verdict" class="verdict"></p>
+              <p id="fb-detail" class="tell"></p>
+              <button id="btn-next" class="primary">Next</button>
+            </div>
+          </div>
+
+          <!-- end of game -->
+          <div id="end" class="end" hidden>
+            <h1>All done</h1>
+            <p class="result">Your snake grew to <b id="final-length">0</b> pictures!</p>
+            <p id="final-message" class="lead"></p>
+            <button id="btn-again" class="primary">Play again with this cell</button>
+            <button id="btn-new-cell" class="secondary">Try a new cell</button>
+            <button id="btn-areas" class="secondary">Choose another brain area</button>
+            <a class="switch-game" href="index.html">Play Who Fired?</a>
+          </div>
+        </div>
+
+        <div id="board" class="board" aria-label="Your snake"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script src="neurons.js"></script>
+  <script src="snake.js"></script>
+</body>
+</html>
