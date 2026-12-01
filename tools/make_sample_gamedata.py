@@ -3,9 +3,9 @@
 For a sample of neurons (same number from V1, V4 and IT, always including the
 warm-up example neurons from game.js), this copies:
   - the neuron's full response file (.npy, all ~702 values: the tuning curve)
-  - only the images the games show, with their original file names:
-    the 9 strongest and 6 weakest (Who Fired?) plus ~25 spread across the
-    whole response range (Brain Snake)
+  - images, with their original file names: the 9 strongest and 6 weakest
+    (all Who Fired? needs) plus --spread more spread evenly across the whole
+    response range, for Brain Snake. With --all-images, every image instead.
 
 The result is a drop-in gamedata/ folder: put it in the project root and run
     python tools/build_index.py
@@ -14,6 +14,9 @@ and the game works as usual, just with fewer neurons.
 Run from the project root (after tools/build_index.py has made neurons.json):
     python tools/make_sample_gamedata.py --out <folder>          # 20 per region
     python tools/make_sample_gamedata.py --out <folder> --per-region 10
+    python tools/make_sample_gamedata.py --out <folder> --per-region 3 --all-images
+Sizes are roughly 30 KB per image: 20 neurons per region with --spread 25 is
+~50 MB; --all-images is ~21 MB per neuron (3 per region ~ 190 MB).
 The subset is written to <folder>/gamedata.
 """
 import argparse
@@ -46,6 +49,10 @@ def main():
     ap.add_argument("--out", required=True, help="folder to write gamedata/ into")
     ap.add_argument("--per-region", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--spread", type=int, default=25,
+                    help="extra images per neuron, evenly spaced by response (default 25)")
+    ap.add_argument("--all-images", action="store_true",
+                    help="copy every image of each chosen neuron (large)")
     args = ap.parse_args()
 
     out = Path(args.out).resolve()
@@ -72,7 +79,13 @@ def main():
         shutil.copy2(ROOT / resp, out / resp)
         img_dir = out / n["dir"]
         img_dir.mkdir(parents=True, exist_ok=True)
-        files = set(n["top"]) | set(n["bottom"]) | {step["f"] for step in n.get("ladder", [])}
+        all_files = sorted(p.name for p in (ROOT / n["dir"]).glob("*.jpg"))  # weakest -> strongest
+        if args.all_images:
+            files = set(all_files)
+        else:
+            k = min(args.spread, len(all_files))
+            step = (len(all_files) - 1) / max(k - 1, 1)
+            files = set(n["top"]) | set(n["bottom"]) | {all_files[round(i * step)] for i in range(k)}
         for f in sorted(files):
             shutil.copy2(ROOT / n["dir"] / f, img_dir / f)
             n_images += 1

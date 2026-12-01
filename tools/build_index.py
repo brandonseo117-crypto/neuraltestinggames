@@ -3,6 +3,9 @@
 Reads gamedata/ and writes:
   neurons.js    -> window.NEURONS = [...]   (loaded by index.html; works from file://)
   neurons.json  -> same data as plain JSON (for Python / DNN tooling)
+  curves/<id>.js -> one file per neuron with EVERY image it has and its
+                    response (used by Brain Snake, loaded only for the chosen
+                    neuron so the page stays fast)
 
 Each response array is sorted ascending, and imageNNNN.jpg is the image at that
 rank, so the last files are a neuron's favourite images.
@@ -26,6 +29,7 @@ Run from the project root:  python tools/build_index.py
 """
 import json
 import re
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -35,7 +39,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "gamedata"
 TOP_K = 9      # favourite images shown each round
 BOTTOM_K = 6   # least-favourite images, shown as a hint / in the reveal
-LADDER_K = 25  # images evenly spaced across the full response range (Snake game)
+CURVES = ROOT / "curves"  # per-neuron files with all images + responses
 
 # Stripe filter thresholds on the median stripe score of a neuron's top images.
 # Chosen by eye from contact sheets: above these, favourites are clearly
@@ -74,7 +78,7 @@ def neuron_sources():
 
 
 def main():
-    neurons, skipped = [], []
+    neurons, skipped, curves = [], [], {}
     for region, nid, resp_path, img_dir in neuron_sources():
         r = np.load(resp_path, allow_pickle=False)
         if not img_dir.is_dir():
@@ -108,10 +112,8 @@ def main():
         num = int(re.search(r"(\d+)$", nid).group(1))  # IT_4 -> 4, V4_201025_neuron77 -> 77
         session = re.search(r"_(\d{6})_neuron", nid)
         top_resp = r[[index[f] for f in top]]
-        # "Ladder": images at evenly spaced ranks from weakest to strongest, with
-        # their responses, so the Snake game can compare any two of them.
-        picks = sorted({int(round(i)) for i in np.linspace(0, len(files) - 1, min(LADDER_K, len(files)))})
-        ladder = [{"f": files[i], "r": round(float(r[index[files[i]]]), 3)} for i in picks]
+        # Every image this neuron has, weakest -> strongest, with its response.
+        curves[nid] = {"f": files, "r": [round(float(r[index[f]]), 3) for f in files]}
         neurons.append({
             "id": nid,
             "region": region,
@@ -126,11 +128,19 @@ def main():
             "mean_top": round(float(top_resp.mean()), 3),
             "mean_all": round(float(r.mean()), 3),
             "stripe_score": round(stripes, 3),
-            "ladder": ladder,                   # weakest -> strongest
+            "n_images": len(files),             # images present (all of them, or a sample)
         })
 
     (ROOT / "neurons.json").write_text(json.dumps(neurons, indent=1))
     (ROOT / "neurons.js").write_text("window.NEURONS = " + json.dumps(neurons) + ";\n")
+    # Plain <script> files (not JSON) so they also load when the page is opened
+    # straight from disk (file://), where fetch() is blocked.
+    if CURVES.exists():
+        shutil.rmtree(CURVES)
+    CURVES.mkdir()
+    for nid, curve in curves.items():
+        body = json.dumps(curve, separators=(",", ":"))
+        (CURVES / f"{nid}.js").write_text(f"(window.CURVES = window.CURVES || {{}})[{json.dumps(nid)}] = {body};\n")
 
     counts = {g: sum(n["region"] == g for n in neurons) for g in ("V1", "V4", "IT")}
     print(f"wrote {len(neurons)} neurons {counts}; skipped {len(skipped)}")

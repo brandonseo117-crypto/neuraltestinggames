@@ -12,8 +12,10 @@
 //   .
 //   . . .
 //
-// Data: neurons.js (window.NEURONS), built by tools/build_index.py. Each neuron
-// has a "ladder" of ~25 pictures spread from weakest to strongest response.
+// Data, built by tools/build_index.py:
+//   neurons.js      -> window.NEURONS (one entry per neuron)
+//   curves/<id>.js  -> every picture that neuron has, with its response;
+//                      loaded only for the chosen neuron.
 
 (() => {
   "use strict";
@@ -28,7 +30,7 @@
   const GAP_MIN = 0.12;
 
   // ---------- data ----------
-  const ALL = (window.NEURONS || []).filter(n => n.ladder && n.ladder.length >= 5);
+  const ALL = (window.NEURONS || []).filter(n => (n.n_images || 0) >= 5);
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const shuffle = a => {
     for (let i = a.length - 1; i > 0; i--) {
@@ -44,7 +46,7 @@
   // baseline and any exact picture trio already used, when possible.
   function makeRound(gapShare) {
     const n = state.neuron;
-    const L = n.ladder;
+    const L = state.pictures;
     const gap = gapShare * (L[L.length - 1].r - L[0].r);
     const bases = L.filter(b => L.some(x => x.r >= b.r + gap) && L.some(x => x.r <= b.r - gap));
     if (!bases.length || gap <= 0) return gapShare > 0.02 ? makeRound(gapShare / 2) : null;
@@ -146,19 +148,48 @@
   function chooseCell() {
     const pool = ALL.filter(n => n.region === state.region && n !== state.neuron);
     state.neuron = pick(pool.length ? pool : ALL.filter(n => n.region === state.region));
+    state.pictures = null;
     const n = state.neuron;
     const name = $("meet-name");
     name.textContent = `${NAMES[n.region]} area`;
     name.className = `group-name ${CLASSES[n.region]}`;
     $("meet-cell").innerHTML = `Your brain cell: <b>${cellName(n)}</b>`;
     $("meet-grid").innerHTML = n.top.map(f => `<img src="${imgSrc(n, f)}" alt="">`).join("");
+    $("meet-count").textContent = "";
     show("meet");
-    $("btn-play").focus();
+    loadPictures(n);
+  }
+
+  // Load curves/<id>.js (all of this neuron's pictures + responses) with a
+  // <script> tag, which also works when the page is opened from disk.
+  function loadPictures(n) {
+    const btn = $("btn-play");
+    btn.disabled = true;
+    btn.textContent = "Loading pictures…";
+    const done = () => {
+      if (state.neuron !== n) return; // player already picked another cell
+      const c = (window.CURVES || {})[n.id];
+      if (!c) {
+        btn.textContent = "Couldn't load this cell's pictures";
+        return;
+      }
+      state.pictures = c.f.map((f, i) => ({ f, r: c.r[i] }));
+      $("meet-count").textContent = `It looked at ${state.pictures.length} pictures in all.`;
+      btn.disabled = false;
+      btn.textContent = "Start";
+      btn.focus();
+    };
+    if (window.CURVES && window.CURVES[n.id]) return done();
+    const s = document.createElement("script");
+    s.src = `curves/${n.id}.js`;
+    s.onload = done;
+    s.onerror = done;
+    document.head.appendChild(s);
   }
 
   // ---------- game ----------
   function newGame() {
-    if (!state.neuron) { show("start"); return; } // no cell chosen yet
+    if (!state.neuron || !state.pictures) { show("start"); return; } // no cell ready yet
     Object.assign(state, { body: [], round: 0, log: [], phase: "guess", usedTrios: new Set(), lastBase: null });
     show("play");
     $("end").hidden = true;
